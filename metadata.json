@@ -1,0 +1,6 @@
+{
+  "name": "Genesis World",
+  "description": "Simulateur vivant de civilisations en pixel art avec génération procédurale, vie autonome des habitants, chroniques historiques et sauvegarde persistante.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

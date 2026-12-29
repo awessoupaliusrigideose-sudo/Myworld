@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'awessoupaliusrigideose@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity validation blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeason(season) {
+      return season is string && season in ['Printemps', 'Été', 'Automne', 'Hiver'];
+    }
+
+    function isValidArchetype(archetype) {
+      return archetype is string && archetype in ['continents', 'archipelago', 'pangaea', 'oceanic'];
+    }
+
+    function isBoundedList(val, maxSize) {
+      return val is list && val.size() <= maxSize && (val.size() == 0 || val[0] is map);
+    }
+
+    function isValidWorldRecord(data, userId, worldId) {
+      return data.keys().hasAll([
+          'worldId', 'ownerId', 'name', 'seed', 'archetype', 'width', 'height',
+          'year', 'season', 'seasonProgress', 'population', 'villageCount',
+          'civCount', 'schemaVersion', 'terrainRle', 'counters',
+          'citizens', 'villages', 'civilizations', 'animals', 'events',
+          'milestones', 'genealogy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'worldId', 'ownerId', 'name', 'seed', 'archetype', 'width', 'height',
+          'year', 'season', 'seasonProgress', 'population', 'villageCount',
+          'civCount', 'schemaVersion', 'terrainRle', 'counters',
+          'citizens', 'villages', 'civilizations', 'animals', 'events',
+          'milestones', 'genealogy', 'createdAt', 'updatedAt'
+        ])
+        && data.worldId is string && data.worldId == worldId && data.worldId.size() <= 64 && data.worldId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.seed is number && data.seed >= 0 && data.seed <= 2147483647
+        && isValidArchetype(data.archetype)
+        && data.width is number && data.width >= 24 && data.width <= 128
+        && data.height is number && data.height >= 24 && data.height <= 96
+        && data.year is number && data.year >= 0 && data.year <= 1000000
+        && isValidSeason(data.season)
+        && data.seasonProgress is number && data.seasonProgress >= 0 && data.seasonProgress <= 1
+        && data.population is number && data.population >= 0 && data.population <= 1000000
+        && data.villageCount is number && data.villageCount >= 0 && data.villageCount <= 500
+        && data.civCount is number && data.civCount >= 0 && data.civCount <= 100
+        && data.schemaVersion is number && data.schemaVersion == 1
+        && data.terrainRle is string && data.terrainRle.size() >= 1 && data.terrainRle.size() <= 120000
+        && data.counters is map
+        && isBoundedList(data.citizens, 350)
+        && isBoundedList(data.villages, 80)
+        && isBoundedList(data.civilizations, 32)
+        && isBoundedList(data.animals, 180)
+        && isBoundedList(data.events, 120)
+        && isBoundedList(data.milestones, 80)
+        && isBoundedList(data.genealogy, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Trusted admins registry
+    match /admins/{adminId} {
+      allow read, write: if isValidId(adminId) && isAdmin();
+    }
+
+    // 5. Admin collectionGroup read/manage access across all members' worlds
+    match /{path=**}/worlds/{worldId} {
+      allow get, list: if isAdmin();
+      allow delete: if isValidId(worldId) && isAdmin();
+    }
+
+    // 6. User private profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && (isOwner(userId) || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+
+      // 7. Worlds subcollection
+      match /worlds/{worldId} {
+        allow get: if isValidId(userId) && isValidId(worldId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(worldId)
+          && isVerifiedUser()
+          && (isOwner(userId) || isAdmin())
+          && isValidWorldRecord(incoming(), userId, worldId)
+          && (isOwner(userId) ? incoming().ownerId == request.auth.uid : true)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(worldId)
+          && isVerifiedUser()
+          && (isOwner(userId) || isAdmin())
+          && isValidWorldRecord(incoming(), userId, worldId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'year', 'season', 'seasonProgress', 'population',
+            'villageCount', 'civCount', 'terrainRle', 'counters',
+            'citizens', 'villages', 'civilizations', 'animals',
+            'events', 'milestones', 'genealogy', 'updatedAt'
+          ])
+          && incoming().ownerId == existing().ownerId
+          && incoming().worldId == existing().worldId
+          && incoming().seed == existing().seed
+          && incoming().archetype == existing().archetype
+          && incoming().width == existing().width
+          && incoming().height == existing().height
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(worldId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "WorldRecord": {
+      "title": "WorldRecord",
+      "description": "Sauvegarde persistante d'un monde vivant dans Genesis World appartenant à un utilisateur authentifié.",
+      "type": "object",
+      "properties": {
+        "worldId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "seed": {
+          "type": "number"
+        },
+        "archetype": {
+          "type": "string",
+          "enum": ["continents", "archipelago", "pangaea", "oceanic"]
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "year": {
+          "type": "number"
+        },
+        "season": {
+          "type": "string",
+          "enum": ["Printemps", "Été", "Automne", "Hiver"]
+        },
+        "seasonProgress": {
+          "type": "number"
+        },
+        "population": {
+          "type": "number"
+        },
+        "villageCount": {
+          "type": "number"
+        },
+        "civCount": {
+          "type": "number"
+        },
+        "schemaVersion": {
+          "type": "number"
+        },
+        "terrainRle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "counters": {
+          "type": "object"
+        },
+        "citizens": {
+          "type": "array"
+        },
+        "villages": {
+          "type": "array"
+        },
+        "civilizations": {
+          "type": "array"
+        },
+        "animals": {
+          "type": "array"
+        },
+        "events": {
+          "type": "array"
+        },
+        "milestones": {
+          "type": "array"
+        },
+        "genealogy": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "worldId",
+        "ownerId",
+        "name",
+        "seed",
+        "archetype",
+        "width",
+        "height",
+        "year",
+        "season",
+        "seasonProgress",
+        "population",
+        "villageCount",
+        "civCount",
+        "schemaVersion",
+        "terrainRle",
+        "counters",
+        "citizens",
+        "villages",
+        "civilizations",
+        "animals",
+        "events",
+        "milestones",
+        "genealogy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil privé minimal d'un créateur authentifié.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Entrée d'administrateur autorisé à consulter et gérer les mondes des membres.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Registre des administrateurs vérifiés."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé d'un utilisateur propriétaire (accessible au propriétaire et à l'administrateur vérifié)."
+    },
+    "/users/{userId}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/WorldRecord" },
+      "description": "Mondes sauvegardés et persistants appartenant à l'utilisateur, accessibles et administrables par l'administrateur vérifié."
+    }
+  }
+}
